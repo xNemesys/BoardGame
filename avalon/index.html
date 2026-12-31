@@ -17,6 +17,7 @@ button,select,input{font:inherit;color:inherit}
 <style>
 header{position:relative;background:linear-gradient(#33205c,#7a3f7d 75%,#b8617f);text-align:center;padding:26px 18px 150px;overflow:hidden}
 h1{font-size:38px}
+.home{position:relative;z-index:1;display:inline-flex;align-items:center;min-height:44px;padding:0 14px;margin-bottom:8px;color:#f3ecfb}
 #play{display:block;margin:22px auto 18px;width:168px;height:168px;border:0;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fffdf2,#f6e7c4 70%,#e3c99c);color:#33205c;cursor:pointer;box-shadow:0 0 0 14px #ffffff14,0 0 0 32px #ffffff0c;position:relative;z-index:1}
 #play svg{display:block;margin:0 auto 2px}
 #play span{font-weight:700;font-size:19px}
@@ -28,6 +29,7 @@ h1{font-size:38px}
 #warn[hidden]{display:none}
 </style>
 <header>
+<a class="home" href="../">All games</a>
 <h1>Avalon night narrator</h1>
 <button id="play"><svg id="ico" width="62" height="62" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg><span id="lbl">Play</span></button>
 <button id="stop" hidden>Start over</button>
@@ -49,15 +51,41 @@ h1{font-size:38px}
 .set input,.set select{display:block;width:100%;min-height:44px;margin-top:4px;accent-color:#ff8fa3}
 .set select{font-size:16px;background:#33265a;border:1px solid #7d6ba5;border-radius:10px;padding:0 10px}
 </style>
+<style>
+fieldset{border:0;margin:0;padding:0}
+legend{padding:0;margin-bottom:12px;font:700 26px/1.05 Almendra,Georgia,serif}
+#count{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+#count label{position:relative;display:grid;place-items:center;min-height:52px;border-radius:12px;background:#33265a;font-weight:700;font-size:20px;cursor:pointer}
+#count label:has(:checked){background:#f6e7c4;color:#2a1a4c}
+#count label:has(:focus-visible){outline:3px solid #ff8fa3;outline-offset:3px}
+#count input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+#facts{margin:14px 0 0}
+#setups{display:grid;gap:10px}
+#setups button{text-align:left;padding:14px 16px;border:0;border-radius:12px;background:#33265a;cursor:pointer}
+#setups b,#setups span{display:block}
+#setups b{font-size:19px}
+#setups span{color:#cbbfe0}
+#setups [aria-pressed=true]{background:#f6e7c4;color:#2a1a4c}
+#setups [aria-pressed=true] span{color:#5b4680}
+.gap{margin-top:36px}
+#deck{margin:14px 0 0;padding:14px 16px;border-radius:12px;border:1px solid #7d6ba5}
+#deck p{margin:0}#deck p+p{margin-top:6px}
+#deck.bad{background:#ffd9df;color:#4a1020;border-color:#ffd9df}
+</style>
 <main class="wrap">
-<h2>Roles in play</h2>
+<fieldset><legend>How many players?</legend><div id="count"></div></fieldset>
+<p id="facts"></p>
+<h2 class="gap">Suggested setups</h2>
+<div id="setups"></div>
+<h2 class="gap">Roles in play</h2>
 <div id="roles">
 <label><input type="checkbox" id="percival" checked>Percival</label>
 <label><input type="checkbox" id="morgana" checked>Morgana</label>
 <label><input type="checkbox" id="mordred">Mordred</label>
 <label><input type="checkbox" id="oberon">Oberon</label>
 </div>
-<p class="note">Merlin and the Assassin are always in. The script changes with your picks.</p>
+<div id="deck" aria-live="polite"></div>
+<p class="note">Merlin and the Assassin are always in. Tick roles to make your own setup. The script changes with your picks.</p>
 <div class="set">
 <label for="look">Time to look around: <span id="lookv"></span><input type="range" id="look" min="3" max="12" value="5"></label>
 </div>
@@ -96,8 +124,19 @@ const CLIPS={"Everyone, close your eyes, and hold a fist out in front of you.": 
 const RATE=22050,$=i=>document.getElementById(i),ids=['percival','morgana','mordred','oberon'];
 const IDLE='Volume up, phone in the middle of the table, then press play.';
 const au=new Audio();au.preload='auto';
+// Per player count: evil players, then quest team sizes. With 7 or more, quest 4 needs two fails.
+const GAME={5:[2,'2, 3, 2, 3, 3'],6:[2,'2, 3, 4, 3, 4'],7:[3,'2, 3, 3, 4, 4'],8:[3,'3, 4, 4, 5, 5'],9:[3,'3, 4, 4, 5, 5'],10:[4,'3, 4, 4, 5, 5']};
+const FIRST=['First game',[],'The fewest special powers, so new players have less to learn.'];
+const CLASSIC=['Classic',['percival','morgana'],'Percival must work out which of two people is the real Merlin.'];
+const HIDDEN=['Harder for good',['percival','morgana','mordred'],'Adds Mordred, who stays hidden from Merlin.'];
+const setups=n=>n<7?[FIRST,CLASSIC,['Harder for good',['percival','mordred'],'Mordred replaces Morgana and stays hidden from Merlin.']]
+  :n<10?[FIRST,CLASSIC,HIDDEN]
+  :[FIRST,CLASSIC,HIDDEN,['Every role',ids,'Also adds Oberon, who plays evil without knowing the others.']];
+const cap=k=>k[0].toUpperCase()+k.slice(1);
+const players=()=>+document.querySelector('#count :checked').value;
+$('count').innerHTML=Object.keys(GAME).map(n=>`<label><input type="radio" name="n" value="${n}"${n==='6'?' checked':''}>${n}</label>`).join('');
 let pcm=null,lines=[],starts=[],i=0,state='idle',url='',lock=null;
-try{const s=JSON.parse(localStorage.getItem('avalon')||'{}');ids.forEach(k=>{if(k in s)$(k).checked=s[k]});if(s.look)$('look').value=s.look}catch(e){}
+try{const s=JSON.parse(localStorage.getItem('avalon')||'{}');ids.forEach(k=>{if(k in s)$(k).checked=s[k]});if(s.look)$('look').value=s.look;if(GAME[s.n])document.querySelector(`#count [value="${s.n}"]`).checked=true}catch(e){}
 const warn=t=>{$('warn').textContent=t;$('warn').hidden=!t};
 function ui(){
   $('lbl').textContent=pcm?{idle:'Play',playing:'Pause',paused:'Resume'}[state]:'Loading';
@@ -120,11 +159,28 @@ function track(){
   if(url)URL.revokeObjectURL(url);
   url=URL.createObjectURL(new Blob([buf],{type:'audio/wav'}));au.src=url;
 }
+// Player count facts, setup buttons and the exact cards to deal.
+function table(){
+  const n=players(),[evil,quests]=GAME[n],on=ids.filter(k=>$(k).checked);
+  $('facts').textContent=`${n-evil} good and ${evil} evil. Quest teams: ${quests}. ${n<7?'One fail sinks any quest.':'Quest 4 needs two fails to sink.'}`;
+  $('setups').innerHTML=setups(n).map(([t,k,d])=>`<button type="button" aria-pressed="${k.length===on.length&&k.every(x=>on.includes(x))}"><b>${t}</b><span>${['Merlin',...k.map(cap),'Assassin'].join(', ')}. ${d}</span></button>`).join('');
+  const good=['Merlin'],bad=['Assassin'];on.forEach(k=>(k==='percival'?good:bad).push(cap(k)));
+  const over=bad.length-evil,s=n-evil-good.length,m=-over;
+  if(s)good.push(s+(s>1?' Loyal Servants':' Loyal Servant'));
+  if(m>0)bad.push(m+(m>1?' Minions':' Minion')+' of Mordred');
+  $('deck').className=over>0?'bad':'';
+  $('deck').innerHTML=over>0?`<p><b>Too many evil roles.</b> ${n} players have ${evil} evil spots and the Assassin takes one. Untick ${over} of Morgana, Mordred or Oberon.</p>`
+    :`<p><b>Deal these ${n} cards</b></p><p>Good: ${good.join(', ')}</p><p>Evil: ${bad.join(', ')}</p>`;
+}
+function change(){if(state!=='idle')finish();build()}
+$('setups').onclick=e=>{const b=e.target.closest('button');if(!b)return;const j=[...$('setups').children].indexOf(b),k=setups(players())[j][1];ids.forEach(x=>$(x).checked=k.includes(x));change();$('setups').children[j].focus()};
+$('count').addEventListener('change',change);
 function build(){
+  table();
   const r={};ids.forEach(k=>r[k]=$(k).checked);
   lines=script(r,+$('look').value);$('lookv').textContent=$('look').value+' seconds';
   $('list').innerHTML=lines.map(l=>`<li>${l.t}${l.p?` <small>${l.p}s pause</small>`:''}</li>`).join('');
-  try{localStorage.setItem('avalon',JSON.stringify({...r,look:$('look').value}))}catch(e){}
+  try{localStorage.setItem('avalon',JSON.stringify({...r,look:$('look').value,n:players()}))}catch(e){}
   if(pcm)track();
 }
 function finish(){au.pause();try{au.currentTime=0}catch(e){}state='idle';i=0;if(lock){lock.release().catch(()=>{});lock=null}ui()}
@@ -138,7 +194,7 @@ $('stop').onclick=finish;
 au.addEventListener('ended',finish);
 au.addEventListener('pause',()=>{if(state==='playing'&&!au.ended){state='paused';ui()}});
 au.addEventListener('timeupdate',()=>{if(state==='idle')return;let k=0;starts.forEach((s,n)=>{if(au.currentTime>=s-.05)k=n});if(k!==i){i=k;ui()}});
-[...ids,'look'].forEach(k=>$(k).addEventListener('input',()=>{if(state!=='idle')finish();build()}));
+[...ids,'look'].forEach(k=>$(k).addEventListener('input',change));
 build();ui();
 fetch('clips.wav').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(b=>{
   pcm=new Int16Array(b.slice(44));track();ui();
