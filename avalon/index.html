@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Avalon night narrator</title>
+<meta name="claude:search" content="A spoken narrator for the night phase of the board game Avalon. Pick the special roles in play, press the moon-shaped play button, and a recorded voice reads each line aloud with timed pauses. Shows a moonlit castle, the full script, and a control for pause length. Also known as a Resistance Avalon moderator or eyes-closed script reader.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Almendra:wght@700&family=Alegreya+Sans:wght@400;500;700&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;color-scheme:dark;background:#1d1533;color:#f3ecfb;font:17px/1.5 'Alegreya Sans',system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Almendra,Georgia,serif;line-height:1.05;margin:0}
+h2{font-size:26px;margin-bottom:12px}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid #ff8fa3;outline-offset:3px}
+.wrap{max-width:680px;margin:auto;padding:28px 18px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{position:relative;background:linear-gradient(#33205c,#7a3f7d 75%,#b8617f);text-align:center;padding:26px 18px 150px;overflow:hidden}
+h1{font-size:38px}
+#play{display:block;margin:22px auto 18px;width:168px;height:168px;border:0;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fffdf2,#f6e7c4 70%,#e3c99c);color:#33205c;cursor:pointer;box-shadow:0 0 0 14px #ffffff14,0 0 0 32px #ffffff0c;position:relative;z-index:1}
+#play svg{display:block;margin:0 auto 2px}
+#play span{font-weight:700;font-size:19px}
+#now{position:relative;z-index:1;font-size:21px;line-height:1.35;font-weight:500;max-width:30em;min-height:4.1em;margin:34px auto 0}
+.castle{position:absolute;left:0;bottom:0;width:100%;height:135px;display:block}
+#stop{position:relative;z-index:1;min-height:44px;padding:0 20px;border-radius:22px;border:1px solid #ffffff80;background:#33205c;cursor:pointer}
+#stop[hidden]{display:none}
+#warn{background:#ffd9df;color:#4a1020;padding:14px 18px;margin:0;text-align:center}
+#warn[hidden]{display:none}
+</style>
+<header>
+<h1>Avalon night narrator</h1>
+<button id="play"><svg id="ico" width="62" height="62" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg><span id="lbl">Play</span></button>
+<button id="stop" hidden>Start over</button>
+<p id="now" aria-live="off">Volume up, phone in the middle of the table, then press play.</p>
+<svg class="castle" viewBox="0 0 800 135" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+<path fill="#55336b" d="M0 95Q140 45 290 85T560 70T800 80V135H0z"/>
+<path fill="#1d1533" d="M0 122Q200 98 300 104V62h-6V48h9v7h8v-7h8v7h8v-7h9v14h-6v16h30V36h-7V20h10v8h9v-8h10v8h9v-8h10v16h-7v42h30V54h-6l20-34 20 34h-6v50Q620 100 800 120V135H0z"/>
+<path fill="#ffd58a" d="M377 50q5-9 10 0v12h-10zM312 74q4-7 8 0v9h-8zM444 66q4-7 8 0v9h-8z"/></svg>
+</header>
+<p id="warn" hidden></p>
+<style>
+#roles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#roles label{display:flex;gap:10px;align-items:center;min-height:56px;padding:8px 14px;border-radius:12px;background:#33265a;cursor:pointer}
+#roles label:has(:checked){background:#f6e7c4;color:#2a1a4c;font-weight:700}
+#roles input{width:20px;height:20px;accent-color:#7a3f7d;flex:none}
+.note{color:#cbbfe0;margin:12px 0 0}
+.set{display:grid;gap:18px;margin-top:30px}
+.set label{display:block;font-weight:700}
+.set input,.set select{display:block;width:100%;min-height:44px;margin-top:4px;accent-color:#ff8fa3}
+.set select{font-size:16px;background:#33265a;border:1px solid #7d6ba5;border-radius:10px;padding:0 10px}
+</style>
+<main class="wrap">
+<h2>Roles in play</h2>
+<div id="roles">
+<label><input type="checkbox" id="percival" checked>Percival</label>
+<label><input type="checkbox" id="morgana" checked>Morgana</label>
+<label><input type="checkbox" id="mordred">Mordred</label>
+<label><input type="checkbox" id="oberon">Oberon</label>
+</div>
+<p class="note">Merlin and the Assassin are always in. The script changes with your picks.</p>
+<div class="set">
+<label for="look">Time to look around: <span id="lookv"></span><input type="range" id="look" min="3" max="12" value="5"></label>
+</div>
+<style>
+ol{margin:0;padding:0;list-style:none}
+li{padding:12px 14px;border-radius:10px}
+li small{color:#cbbfe0;font-size:15px;white-space:nowrap}
+li.on{background:#f6e7c4;color:#2a1a4c}li.on small{color:#5b4680}
+</style>
+<h2 style="margin-top:36px">Script</h2>
+<ol id="list"></ol>
+</main>
+<script>
+function script(r,look){
+  const L=[],add=(t,p)=>L.push({t,p});
+  add('Everyone, close your eyes, and hold a fist out in front of you.',3);
+  add(`Minions of Mordred${r.oberon?', except Oberon':''}, open your eyes, and find your fellow agents of evil.`,look);
+  add('Minions, close your eyes.',2);
+  add(`Minions of Mordred${r.mordred?', except Mordred himself':''}, put your thumbs up.${r.oberon?' Oberon, this includes you.':''}`,2);
+  add('Merlin, open your eyes, and see the agents of evil.',look);
+  add('Merlin, close your eyes.',2);
+  add('Minions, put your thumbs down.',2);
+  if(r.percival){
+    add(r.morgana?'Merlin and Morgana, put your thumbs up.':'Merlin, put your thumb up.',2);
+    add('Percival, open your eyes. '+(r.morgana?'One is Merlin. One is an impostor.':'Behold Merlin.'),look);
+    add('Percival, close your eyes.',2);
+    add(r.morgana?'Merlin and Morgana, put your thumbs down.':'Merlin, put your thumb down.',2);
+  }
+  add('Everyone, check that your eyes are closed, and your hands are fists.',3);
+  add('Everyone, open your eyes. Dawn has come to Avalon, and evil sits among you.',0);
+  return L;
+}
+{
+// clips.wav holds every line back to back: 16-bit mono at 22050 Hz, [start, length] in samples.
+const CLIPS={"Everyone, close your eyes, and hold a fist out in front of you.": [0, 100074], "Minions of Mordred, open your eyes, and find your fellow agents of evil.": [100074, 120574], "Minions, close your eyes.": [220648, 50752], "Minions of Mordred, put your thumbs up.": [271400, 56352], "Merlin, open your eyes, and see the agents of evil.": [327752, 86179], "Merlin, close your eyes.": [413931, 46388], "Minions, put your thumbs down.": [460319, 50668], "Everyone, check that your eyes are closed, and your hands are fists.": [510987, 105728], "Everyone, open your eyes. Dawn has come to Avalon, and evil sits among you.": [616715, 122422], "Merlin, put your thumb up.": [739137, 40380], "Percival, open your eyes. Behold Merlin.": [779517, 76602], "Percival, close your eyes.": [856119, 45405], "Merlin, put your thumb down.": [901524, 47951], "Merlin and Morgana, put your thumbs up.": [949475, 63076], "Percival, open your eyes. One is Merlin. One is an impostor.": [1012551, 109779], "Merlin and Morgana, put your thumbs down.": [1122330, 67617], "Minions of Mordred, except Mordred himself, put your thumbs up.": [1189947, 103958], "Minions of Mordred, except Oberon, open your eyes, and find your fellow agents of evil.": [1293905, 146476], "Minions of Mordred, put your thumbs up. Oberon, this includes you.": [1440381, 108077], "Minions of Mordred, except Mordred himself, put your thumbs up. Oberon, this includes you.": [1548458, 151287]};
+const RATE=22050,$=i=>document.getElementById(i),ids=['percival','morgana','mordred','oberon'];
+const IDLE='Volume up, phone in the middle of the table, then press play.';
+const au=new Audio();au.preload='auto';
+let pcm=null,lines=[],starts=[],i=0,state='idle',url='',lock=null;
+try{const s=JSON.parse(localStorage.getItem('avalon')||'{}');ids.forEach(k=>{if(k in s)$(k).checked=s[k]});if(s.look)$('look').value=s.look}catch(e){}
+const warn=t=>{$('warn').textContent=t;$('warn').hidden=!t};
+function ui(){
+  $('lbl').textContent=pcm?{idle:'Play',playing:'Pause',paused:'Resume'}[state]:'Loading';
+  $('play').disabled=!pcm;
+  $('ico').innerHTML=state==='playing'?'<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>':'<path d="M7 4v16l13-8z"/>';
+  $('stop').hidden=state==='idle';
+  $('now').textContent=state==='idle'?IDLE:lines[i].t;
+  [...$('list').children].forEach((e,n)=>e.classList.toggle('on',state!=='idle'&&n===i));
+}
+// Join the clips and silences into one track, so playback needs a single tap and keeps its timing.
+function track(){
+  const lead=RATE*.4|0;let n=lead;starts=[];
+  lines.forEach(l=>{starts.push(n/RATE);n+=CLIPS[l.t][1]+l.p*RATE});
+  n+=RATE*.5|0;
+  const buf=new ArrayBuffer(44+n*2),v=new DataView(buf),o=new Int16Array(buf,44);
+  const s=(p,t)=>[...t].forEach((c,k)=>v.setUint8(p+k,c.charCodeAt(0)));
+  s(0,'RIFF');v.setUint32(4,36+n*2,true);s(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,RATE,true);v.setUint32(28,RATE*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);s(36,'data');v.setUint32(40,n*2,true);
+  lines.forEach((l,k)=>{const [a,c]=CLIPS[l.t];o.set(pcm.subarray(a,a+c),Math.round(starts[k]*RATE))});
+  if(url)URL.revokeObjectURL(url);
+  url=URL.createObjectURL(new Blob([buf],{type:'audio/wav'}));au.src=url;
+}
+function build(){
+  const r={};ids.forEach(k=>r[k]=$(k).checked);
+  lines=script(r,+$('look').value);$('lookv').textContent=$('look').value+' seconds';
+  $('list').innerHTML=lines.map(l=>`<li>${l.t}${l.p?` <small>${l.p}s pause</small>`:''}</li>`).join('');
+  try{localStorage.setItem('avalon',JSON.stringify({...r,look:$('look').value}))}catch(e){}
+  if(pcm)track();
+}
+function finish(){au.pause();try{au.currentTime=0}catch(e){}state='idle';i=0;if(lock){lock.release().catch(()=>{});lock=null}ui()}
+$('play').onclick=()=>{
+  if(state==='playing'){au.pause();state='paused';ui();return}
+  state='playing';warn('');ui();
+  au.play().catch(e=>{if(e.name==='AbortError')return;finish();warn('The sound could not start ('+e.name+'). Open the page in Safari or Chrome and press play there.')});
+  try{navigator.wakeLock?.request('screen').then(w=>{lock=w}).catch(()=>{})}catch(e){}
+};
+$('stop').onclick=finish;
+au.addEventListener('ended',finish);
+au.addEventListener('pause',()=>{if(state==='playing'&&!au.ended){state='paused';ui()}});
+au.addEventListener('timeupdate',()=>{if(state==='idle')return;let k=0;starts.forEach((s,n)=>{if(au.currentTime>=s-.05)k=n});if(k!==i){i=k;ui()}});
+[...ids,'look'].forEach(k=>$(k).addEventListener('input',()=>{if(state!=='idle')finish();build()}));
+build();ui();
+fetch('clips.wav').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(b=>{
+  pcm=new Int16Array(b.slice(44));track();ui();
+}).catch(()=>{$('lbl').textContent='No audio';warn('The recordings did not load. Check your connection and reopen the page.')});
+}
+</script>
+</body></html>
